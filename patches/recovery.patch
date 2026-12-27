@@ -1,0 +1,115 @@
+diff --git a/src/http_server.h b/src/http_server.h
+--- a/src/http_server.h
++++ b/src/http_server.h
+@@ -48,6 +48,7 @@
+ #include "chat_format.h"
+ #include "reply_rules.h"
+ #include "tool_parser.h"
++#include "thinking_guard.h"
+ #include <ctime>
+
+ // Passes text through only once it is a complete UTF-8 sequence, so a streamed chunk never ends
+@@ -615,6 +616,26 @@
+         int room = eng.max_seq - (int)prompt_ids.size();
+         int max_tokens = (max_tok_d > 0) ? (int)std::min<double>(max_tok_d, room) : room;
+
++        // Opt-in, plain medium-effort replies only. A forced text header
++        // would violate tool choice or grammar constraints.
++        using Guard = ThinkingGuard<Neutrino2Tokenizer>;
++        auto recovery = Guard::Mode::Off;
++        // A present null is invalid too. find() would silently disable recovery.
++        if (const auto* p = req.get("n2_recovery")) {
++            if (p->is_string() && p->str == "budget") recovery = Guard::Mode::Budget;
++            else if (p->is_string() && p->str == "cycle") recovery = Guard::Mode::Cycle;
++            else if (!p->is_string() || p->str != "off") {
++                cs.error("400 Bad Request", "n2_recovery must be off, budget or cycle");
++                return;
++            }
++        }
++        Guard guard(recovery, max_tokens);
++        if (guard.active() && (rules.active() || (tools && !tools->arr.empty()) ||
++                               chat::suppress_thinking(opts) || chat::effort_level(opts) != 0.45)) {
++            cs.error("400 Bad Request", "n2_recovery requires medium effort, plain text and no tools");
++            return;
++        }
++
+         Lease lock{*this, acquire(prompt_ids, system_ids, [&] { return cs.closed(); })};
+         if (!lock.owns_lock()) return;
+         auto& eng = lock.slot->engine;
+@@ -660,7 +681,9 @@
+         ToolCallParser parser;
+         if (prompt_ids.back() == Neutrino2Tokenizer::MESSAGE_MODEL_ID) parser.special(ToolCallParser::Special::MessageModel);
+         parser.on_content = [&](const std::string& s) { emit_text("content", u8_content.push(stopper.push(s))); };
+-        parser.on_reasoning = [&](const std::string& s) { emit_text("reasoning_content", u8_reasoning.push(s)); };
++        parser.on_reasoning = [&](const std::string& s) {
++            if (!guard.active()) emit_text("reasoning_content", u8_reasoning.push(s));
++        };
+         parser.on_tool_call = [&](const ToolCallParser::Call& c) {
+             emit_text("content", u8_content.push(stopper.flush()));     // text before the call goes out before it
+             size_t idx = calls.size();
+@@ -699,6 +722,10 @@
+             mix(temp); mix(top_p); mix(top_k); mix(rep_penalty); mix(max_tok_d); mix(max_tokens);
+             mix(seeded); if (seeded) mix(seed);
+             mix(parallel_tool_calls); mix(chat::suppress_thinking(opts));
++            if (guard.active()) {
++                mix(0x4e324701u);   // recovery policy version, for interrupted replies
++                mix(recovery);
++            }
+             for (const char* name : { "tools", "tool_choice", "response_format", "stop" }) {
+                 const auto* v = req.find(name);
+                 const std::string s = v ? json::dump(*v, true) : "";
+@@ -721,6 +748,7 @@
+             dec.allowed = [&](uint32_t t) { return rules.allowed(t); };
+             dec.chosen = [&](uint32_t t) { rules.chosen(t); };
+         }
++        guard.attach(dec);
+         auto last_sign = t0;
+         uint32_t cur_tok = cache.start(dec, prompt_ids, system_ids, &reused_toks, [&] {
+             const auto now = std::chrono::steady_clock::now();
+@@ -784,6 +812,10 @@
+                             ",\"completion_tokens\":" + std::to_string(generated) +
+                             ",\"total_tokens\":" + std::to_string(prompt_ids.size() + generated) +
+                             ",\"prompt_tokens_details\":{\"cached_tokens\":" + std::to_string(reused_toks) + "}}";
++        if (guard.active()) {
++            usage.pop_back();
++            usage += ",\"n2_recovery\":" + guard.usage() + "}";
++        }
+         char timings[256];
+         snprintf(timings, sizeof(timings),
+                  "{\"ttft_ms\":%.1f,\"prompt_tokens\":%zu,\"cached_tokens\":%zu,\"decode_tokens\":%d,\"decode_tps\":%.2f}",
+diff --git a/src/n2_engine.h b/src/n2_engine.h
+--- a/src/n2_engine.h
++++ b/src/n2_engine.h
+@@ -1937,6 +1937,7 @@
+     float rep_penalty = 1.05f;              // for tokens in `recent`; used when sampling, 1 = none
+     int max_draft = 7;
+     float min_conf = 0.5f;
++    std::function<bool(uint32_t&)> force_token; // override a choice before comparing with the next draft token
+     std::function<bool(uint32_t)> allowed;      // rules for the reply (unset = none): may this token come next?
+     std::function<void(uint32_t)> chosen;       // told about every token, in order, before `allowed` is asked about the next one
+
+@@ -1964,12 +1965,24 @@
+         if (ahead_i < ahead.size()) return ahead[ahead_i++];
+         remember(cur);
+         if (!eng.draft_on && !(eng.can_batch && eng.can_batch())) {
++            uint32_t forced;
++            if (force_token && force_token(forced)) {
++                eng.forward_1tok(cur, false);  // commit the current token, skip the unused head
++                if (chosen) chosen(forced);
++                return forced;
++            }
+             return pick(eng.forward_1tok(cur, true, (sampling() && allowed) ? logits.data() : nullptr, !gpu_sampling()));
+         }
+         uint32_t last = cur;
+         ahead.clear(); ahead_i = 0;
+         eng.speculate(cur, eng.draft_on ? std::min(max_draft, budget - 1) : 0, min_conf, [&](int t) {
+             if (t > 0) remember(last);
++            // Compare against the actual choice before the verifier commits
++            // this row. Forced tokens do not consume sampling draws.
++            if (force_token && force_token(last)) {
++                if (chosen) chosen(last);
++                return last;
++            }
+             if (gpu_sampling()) {
+                 last = eng.sample_head_gpu(temp, top_p, top_k, recent, rep_penalty, rng, logits);
+                 if (chosen) chosen(last);

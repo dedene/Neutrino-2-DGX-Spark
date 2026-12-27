@@ -1,0 +1,18 @@
+*.weights
+*.safetensors
+tokenizer.json
+__pycache__/
+
+# Model caches, local settings and evaluation artifacts stay on the test host.
+.cache/
+.scratch/
+.env
+.env.local
+*.eval
+*.jsonl
+*.log
+chain-logs/
+runs/
+*.part
+*.pyc
+.DS_Store

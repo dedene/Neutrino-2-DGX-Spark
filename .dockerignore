@@ -1,0 +1,14 @@
+*
+!LICENSE
+!tools/
+tools/*
+!tools/build.sh
+!patches/
+!patches/*.patch
+!kernels/
+!kernels/*.cuh
+!engine/
+!engine/batch.h
+!engine/packed_draft.h
+!engine/thinking_guard.h
+!engine/prefix_plan.h

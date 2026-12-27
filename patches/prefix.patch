@@ -1,0 +1,68 @@
+--- a/src/n2_prefix_cache.h
++++ b/src/n2_prefix_cache.h
+@@ -11,2 +11,3 @@
+ #include "n2_engine.h"
++#include "prefix_plan.h"
+ #include "state_store.h"
+@@ -20,2 +21,3 @@
+     Neutrino2Engine& eng;
++    N2PrefixPlan plan;
+     std::unique_ptr<StateStore> store;
+@@ -37,2 +39,4 @@
+     void open(const std::string& dir, uint64_t max_bytes, const std::string& weights, const std::string& drafter = {}) {
++        if (eng.flash_gqa || eng.tc_q)
++            throw std::runtime_error("--cache-dir requires exact prefill; disk states lack tensor chunk metadata");
+         uint64_t id = 2 /* layout or arithmetic changed: raise it */ * 1000 + (uint64_t)eng.kv_mode * 10 + (eng.draft_on ? 1 : 0);
+@@ -52,2 +56,21 @@
+         buf.resize(8u << 20);
++    }
++
++    N2PrefixPlan layout(size_t count, size_t system_end) const {
++        const size_t last = count ? count - 1 : 0;
++        const size_t step = eng.chunk_cap > 1 ? size_t(std::clamp(eng.prefill_chunk, 1, eng.chunk_cap)) : 1;
++        return {(eng.flash_gqa || eng.tc_q) && count >= size_t(eng.tensor_min),
++                system_end <= last ? system_end : 0, last, step};
++    }
++
++    // Rank idle slots by restorable work. Uncommitted matches, including
++    // generated text and incompatible system prefixes, cannot save prefill.
++    size_t reusable(const std::vector<uint32_t>& prompt, size_t system_end) const {
++        const auto next = layout(prompt.size(), system_end);
++        const auto& live = eng.kv_tokens;
++        const size_t limit = std::min(next.last, same(live, prompt));
++        size_t best = live.size() <= limit && plan.allows(next, live.size()) ? live.size() : 0;
++        for (const auto& c : points)
++            if (c.pos > best && c.pos <= limit && plan.allows(next, c.pos)) best = c.pos;
++        return best;
+     }
+@@ -77,9 +100,14 @@
+         }
+-        const size_t common = restore(prompt);
++        const auto next_plan = layout(prompt.size(), system_end);
++        system_end = next_plan.system;
++        const size_t last = next_plan.last;
++        const size_t common = restore(prompt, next_plan);
++        plan = next_plan;
+         if (store) for (const auto& e : std::vector(store->entries))       // a long chat uses its system message all the time
+             if (e->find(SHARED, 0) && same(e->tokens, prompt) == e->tokens.size()) store->touch(e);
+-        const size_t from = eng.kv_tokens.size(), last = prompt.size() - 1;
+-        if (system_end <= from || system_end > last) system_end = 0;
++        const size_t from = eng.kv_tokens.size();
++        if (system_end <= from) system_end = 0;
+         // Where an earlier prompt with the same beginning went another way, a third one may do so too.
+-        const size_t fork = common > from + MIN_GAIN && common < last && common != system_end ? common : 0;
++        const size_t fork = plan.mixed ? plan.boundary(from) :
++            (common > from + MIN_GAIN && common < last && common != system_end ? common : 0);
+         ReadHooks hooks{ keep_going, { system_end, fork, last }, [&](size_t pos) {
+@@ -328,3 +356,4 @@
+     // Returns how much of the prompt has been seen before, state or not.
+-    size_t restore(const std::vector<uint32_t>& prompt) {
++    size_t restore(const std::vector<uint32_t>& prompt, const N2PrefixPlan& next_plan) {
++        for (auto& c : points) if (c.pos && !plan.allows(next_plan, c.pos)) c.pos = 0;
+         for (;;) {
+@@ -332,3 +361,4 @@
+             const size_t match = same(live, prompt), limit = prompt.size() - 1;
+-            size_t common = match, best = live.size() == match && match <= limit ? match : 0;
++            size_t common = match;
++            size_t best = live.size() == match && match <= limit && plan.allows(next_plan, match) ? match : 0;
+             for (auto& c : points) if (c.pos > live.size()) c.pos = 0;      // from before an error

@@ -1,0 +1,73 @@
+# Neutrino-2 on one DGX Spark. docker compose up -d --wait builds the engine,
+# downloads and verifies the weights and waits for the local API on port 8888.
+name: neutrino-2
+x-image: &image
+  image: ${N2_IMAGE:-neutrino-2-gb10:9b2de976-r89}
+  build:
+    context: .
+    args:
+      N2_COMMIT: 9b2de976480a5f4feae3499ff2af390f2bf6d5c9
+
+x-pins: &pins
+  MODEL_ID: FermionResearch/Neutrino-2
+  MODEL_REVISION: 8b242b071c7ff77d34a57c42deb4450d36ce7c27
+  DRAFT_ID: FermionResearch/Neutrino-2-Draft
+  DRAFT_REVISION: 3fe722ca90d186221731f2a438c72f28e44756d3
+
+services:
+  download:
+    <<: *image
+    entrypoint: ["bash", "/download.sh"]
+    healthcheck: {disable: true}
+    environment:
+      <<: *pins
+      N2_CACHE: /models
+    volumes:
+      - ./tools/download.sh:/download.sh:ro
+      - ${MODEL_DIR:-~/.cache/neutrino-2}:/models
+
+  neutrino:
+    <<: *image
+    entrypoint: ["bash", "/serve.sh"]
+    container_name: neutrino-2
+    init: true
+    restart: ${RESTART:-no}
+    depends_on:
+      download:
+        condition: service_completed_successfully
+    gpus: all
+    network_mode: host
+    ipc: host
+    ulimits:
+      memlock: -1
+      stack: 67108864
+    environment:
+      PORT: ${PORT:-8888}
+      CONTEXT: ${CONTEXT:-131072}
+      PARALLEL: ${PARALLEL:-4}
+      N2_MMA: ${N2_MMA:-32}
+      N2_BATCH: ${N2_BATCH:-1}
+      N2_PACK_DRAFT: ${N2_PACK_DRAFT:-1}
+      N2_WAIT_US: ${N2_WAIT_US:-4500}
+      N2_GROUP: ${N2_GROUP:-8}
+      N2_PREFILL: ${N2_PREFILL:-exact}
+      N2_TC_MIN: ${N2_TC_MIN:-1024}
+      PREFILL_CHUNK: ${PREFILL_CHUNK:-4096}
+      ENABLE_THINKING: ${ENABLE_THINKING:-on}
+      REASONING_EFFORT: ${REASONING_EFFORT:-medium}
+      SPEC: ${SPEC:-draft}
+      DRAFT_MAX: ${DRAFT_MAX:-7}
+      DRAFT_CONF: ${DRAFT_CONF:-30}
+      TEMP: ${TEMP:-0.6}
+      TOP_P: ${TOP_P:-0.95}
+      TOP_K: ${TOP_K:-64}
+    volumes:
+      - ./tools/serve.sh:/serve.sh:ro
+      - ${MODEL_DIR:-~/.cache/neutrino-2}:/models:ro
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://127.0.0.1:${PORT:-8888}/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10m
+      start_interval: 5s
