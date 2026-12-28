@@ -14,7 +14,7 @@ scores, de afgekorte antwoorden en de kosten van een tweede poging.
 De zestien nieuwe vragen staan in [recovery_cases.py](../tools/recovery_cases.py).
 Ze staan los van de zestien opgaven die we uit NL-IFEval selecteerden.
 Gebruik Python 3.10 of hoger en start eerst de
-[lokale server met het tensorprofiel](../README.md#starten). Op een
+[lokale server met het tensorprofiel](../README.md#start-the-server). Op een
 vrije server met de standaardpoort volstaat de volgende opdracht.
 
 ```sh

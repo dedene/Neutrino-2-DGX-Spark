@@ -43,7 +43,7 @@ Een verschil van ongeveer 1 % is te klein om voor elke vraag te garanderen.
 Het aantal laagbezoeken is 48. De 12 middelste lagen komen elk drie keer
 aan bod. We gebruiken de afzonderlijk gemeten pieken voor FP32, FP16 met
 FP32-accumulatie en INT8 met INT32-accumulatie uit de
-[hardwaremetingen](../README.md#hoeveel-rekenruimte-blijft-er-over).
+[hardwaremetingen](../README.md#how-much-compute-headroom-is-left).
 Het gemengde pad gebruikt twee FP16-termen om de invoer te benaderen.
 De projecties voor K en V blijven op FP32. We tellen beide termen mee.
 

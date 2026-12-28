@@ -85,7 +85,7 @@ and draft v4. Without the profile, Compose uses exact prefill.
 | Median time to first token, three runs | 18.37 s | 10.70 s |
 | Input tokens per second | 1,573 | 2,702 |
 
-These are [benchmark suite medians](../README.md#vijf-snelheidsproeven-met-r86).
+These are [benchmark suite medians](../README.md#five-speed-runs-on-r86).
 The [standalone coding test](context.md) above used different prompts.
 Its median was 10.87 s to the first fragment and 21.92 s to visible text.
 With a 512-token generation budget, fresh long inputs gave 77.7 tokens/s

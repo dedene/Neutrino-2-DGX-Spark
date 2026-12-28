@@ -4,7 +4,7 @@ Powered by Neutrino, Fermion Research
 
 Dit overzicht volgt de ontwikkeling tot en met r24. Zie de
 [latere metingen](prefill.md), de [resultaten van r86](gb10.md)
-en de [huidige instellingen](../README.md#starten) voor het vervolg.
+en de [huidige instellingen](../README.md#start-the-server) voor het vervolg.
 
 ## Tijd per onderdeel op r24
 

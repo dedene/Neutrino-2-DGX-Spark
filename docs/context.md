@@ -36,7 +36,7 @@ toont verschillen in de keuze van experts bij de andere afronding.
 
 ## Tijd voor vier gelijktijdige codevragen
 
-De [standaardproef van de benchkit](../README.md#vijf-snelheidsproeven-met-r86)
+De [standaardproef van de benchkit](../README.md#five-speed-runs-on-r86)
 varieert de vragen per profiel. In deze afzonderlijke controle krijgen
 alle profielen precies dezelfde codevragen. Kort betekent 213 tot
 219 invoertokens per gesprek. Lang betekent 28.957 tot 29.006.
@@ -147,7 +147,7 @@ ook de tensorstand het exacte pad voor de invoer.
 ### Hoe dicht komt decode bij de geraamde grens?
 
 Voor deze vergelijking gebruiken we alleen de herhalingen **zonder
-draft**. De [raming van het geheugenverkeer](../README.md#wat-de-hardware-toelaat)
+draft**. De [raming van het geheugenverkeer](../README.md#what-the-hardware-allows)
 veronderstelt dat de GPU de gedeelde gewichten maar één keer leest
 voor de gesprekken in één stap. We rekenen met de gemiddelde lengte
 van de invoer plus 256 tokens, halverwege het antwoord. Voor de tweede

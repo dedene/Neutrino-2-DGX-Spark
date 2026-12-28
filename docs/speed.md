@@ -2,7 +2,7 @@
 
 Powered by Neutrino, Fermion Research
 
-De [huidige resultaten](../README.md#vijf-snelheidsproeven-met-r86)
+De [huidige resultaten](../README.md#five-speed-runs-on-r86)
 gebruiken een recentere build. De metingen hieronder tonen de stappen
 van de eerste draaiende server tot en met r68.
 

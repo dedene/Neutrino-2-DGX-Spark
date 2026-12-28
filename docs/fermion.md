@@ -194,7 +194,7 @@ servers merkt. Ze kan geen afzonderlijke kernel als oorzaak aanwijzen.
   Opeenvolgende tokens gebruiken daar grotendeels dezelfde
   sleutels en waarden. De [kernels voor GB10](gb10.md) delen de leesoperaties.
 - Bij lange invoer rekenen de Tensor Cores aan attention en een deel van
-  de projecties. K en V blijven op FP32. We [maten de tijd per onderdeel](../README.md#wat-haalt-de-volledige-engine)
+  de projecties. K en V blijven op FP32. We [maten de tijd per onderdeel](../README.md#what-does-the-full-engine-reach)
   en controleerden ook welke experts de engine koos. De andere afronding
   kan het antwoord veranderen.
 - Het hoofdmodel controleert de voorstellen van de draft. Tijdens die

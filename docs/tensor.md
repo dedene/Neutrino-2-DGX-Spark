@@ -142,7 +142,7 @@ mediaan van **2.693 tokens/s** (10,74 s tot het eerste token,
 tokens/s. De afzonderlijke x1- en x4-proeven haalden inclusief invoer
 174,26 en 223,45 tokens/s. Tien van de vijftien antwoorden bereikten
 de limiet. Bij vijf ontbraken tekst en oproepen. De
-[vergelijking van de vijf profielen](../README.md#vijf-snelheidsproeven-met-r86)
+[vergelijking van de vijf profielen](../README.md#five-speed-runs-on-r86)
 en de [tijd tot leesbare tekst](context.md#wanneer-kan-iemand-het-antwoord-lezen)
 komen uit afzonderlijke metingen.
 
